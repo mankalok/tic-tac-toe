@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>隨機抽籤井字棋</title>
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #fdf6e3;
+            margin: 0;
+            padding: 20px;
+        }
+
+        #status-bar {
+            width: 100%;
+            max-width: 400px;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+        .turn-X { background-color: #ff5252; color: white; }
+        .turn-O { background-color: #4db6ac; color: white; }
+        .game-over { background-color: #546e7a; color: white; }
+
+        /* 直行標籤 */
+        .column-labels {
+            display: grid;
+            grid-template-columns: repeat(3, 100px);
+            gap: 10px;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+
+        .label { text-align: center; width: 100px; }
+        .highlight-label { color: #d32f2f; font-size: 1.2em; text-decoration: underline; }
+
+        #board {
+            display: grid;
+            grid-template-rows: repeat(3, 100px);
+            grid-template-columns: repeat(3, 100px);
+            gap: 10px;
+            background-color: #657b83;
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        .cell {
+            width: 100px;
+            height: 100px;
+            background-color: #eee8d5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+
+        .cell.active-col { background-color: #fff; border: 3px solid #d32f2f; }
+        .cell.player-X { color: #d32f2f; }
+        .cell.player-O { color: #073642; }
+
+        .controls {
+            margin-top: 30px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            align-items: center;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 20px;
+            cursor: pointer;
+            border-radius: 8px;
+            border: none;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+        #draw-btn { background-color: #268bd2; color: white; }
+        #draw-btn:disabled { background-color: #93a1a1; cursor: not-allowed; }
+        #reset-btn { background-color: #859900; color: white; }
+
+        #draw-result {
+            font-size: 22px;
+            font-weight: bold;
+            color: #d32f2f;
+            height: 30px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>抽籤過三關</h1>
+
+    <div id="status-bar" class="turn-X">玩家 X 的回合</div>
+
+    <div class="column-labels">
+        <div id="label-0" class="label">左翼</div>
+        <div id="label-1" class="label">中央</div>
+        <div id="label-2" class="label">右翼</div>
+    </div>
+
+    <div id="board"></div>
+
+    <div class="controls">
+        <div id="draw-result">請先抽籤...</div>
+        <button id="draw-btn" onclick="drawColumn()">🎲 點擊抽籤</button>
+        <button id="reset-btn" onclick="resetGame()">重新開始</button>
+    </div>
+
+    <script>
+        const ROWS = 3, COLS = 3;
+        const colNames = ["左翼", "中央", "右翼"];
+        let board = Array(ROWS).fill().map(() => Array(COLS).fill(' '));
+        let currentPlayer = 'X';
+        let gameOver = false;
+        let activeCol = -1; // 當前抽中的行
+
+        function init() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.id = `cell-${r}-${c}`;
+                    cell.onclick = () => handleClick(r, c);
+                    boardEl.appendChild(cell);
+                }
+            }
+            updateUI();
+        }
+
+        // 抽籤機制
+        function drawColumn() {
+            if (gameOver) return;
+            
+            activeCol = Math.floor(Math.random() * 3);
+            const resultEl = document.getElementById('draw-result');
+            
+            // 檢查該行是否已滿
+            let isFull = true;
+            for(let r=0; r<3; r++) {
+                if(board[r][activeCol] === ' ') isFull = false;
+            }
+
+            if (isFull) {
+                resultEl.innerText = `抽中【${colNames[activeCol]}】但已滿！跳過回合`;
+                setTimeout(() => {
+                    nextTurn();
+                }, 1500);
+            } else {
+                resultEl.innerText = `🎯 請在【${colNames[activeCol]}】放置棋子`;
+                document.getElementById('draw-btn').disabled = true;
+                updateUI();
+            }
+        }
+
+        function handleClick(r, c) {
+            if (gameOver || activeCol === -1 || c !== activeCol || board[r][c] !== ' ') return;
+
+            board[r][c] = currentPlayer;
+            
+            if (checkWin()) {
+                endGame(`🎉 恭喜！玩家 ${currentPlayer} 獲勝！`);
+            } else if (board.flat().every(cell => cell !== ' ')) {
+                endGame("🤝 平手！");
+            } else {
+                nextTurn();
+            }
+        }
+
+        function nextTurn() {
+            currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+            activeCol = -1;
+            document.getElementById('draw-btn').disabled = false;
+            document.getElementById('draw-result').innerText = "請抽籤...";
+            updateUI();
+        }
+
+        function updateUI() {
+            for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 3; c++) {
+                    const cell = document.getElementById(`cell-${r}-${c}`);
+                    cell.innerText = board[r][c];
+                    cell.className = 'cell';
+                    if (board[r][c] === 'X') cell.classList.add('player-X');
+                    if (board[r][c] === 'O') cell.classList.add('player-O');
+                    if (c === activeCol && board[r][c] === ' ') cell.classList.add('active-col');
+                }
+            }
+
+            // 更新標籤高亮
+            for (let i = 0; i < 3; i++) {
+                document.getElementById(`label-${i}`).className = (i === activeCol) ? 'label highlight-label' : 'label';
+            }
+
+            const statusBar = document.getElementById('status-bar');
+            if (!gameOver) {
+                statusBar.innerText = `玩家 ${currentPlayer} 的回合`;
+                statusBar.className = currentPlayer === 'X' ? 'turn-X' : 'turn-O';
+            }
+        }
+
+        function checkWin() {
+            const lines = [
+                [[0,0],[0,1],[0,2]], [[1,0],[1,1],[1,2]], [[2,0],[2,1],[2,2]], // 橫
+                [[0,0],[1,0],[2,0]], [[0,1],[1,1],[2,1]], [[0,2],[1,2],[2,2]], // 直
+                [[0,0],[1,1],[2,2]], [[0,2],[1,1],[2,0]] // 斜
+            ];
+            return lines.some(line => {
+                const [a, b, c] = line;
+                return board[a[0]][a[1]] !== ' ' && 
+                       board[a[0]][a[1]] === board[b[0]][b[1]] && 
+                       board[a[0]][a[1]] === board[c[0]][c[1]];
+            });
+        }
+
+        function endGame(msg) {
+            gameOver = true;
+            const statusBar = document.getElementById('status-bar');
+            statusBar.innerText = msg;
+            statusBar.className = 'game-over';
+            document.getElementById('draw-btn').disabled = true;
+            document.getElementById('draw-result').innerText = "遊戲結束";
+            updateUI();
+        }
+
+        function resetGame() {
+            board = Array(ROWS).fill().map(() => Array(COLS).fill(' '));
+            currentPlayer = 'X';
+            gameOver = false;
+            activeCol = -1;
+            document.getElementById('draw-btn').disabled = false;
+            document.getElementById('draw-result').innerText = "請先抽籤...";
+            init();
+        }
+
+        init();
+    </script>
+</body>
+</html>
